@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Russian Roulette Game Prototype</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background-color: #111;
+        color: white;
+        padding: 20px;
+        text-align: center;
+        position: relative;
+      }
+
+      h1 {
+        font-size: 32px;
+        margin-bottom: 10px;
+        color: white;
+      }
+
+      .top-row {
+        display: flex;
+        justify-content: space-around;
+        align-items: center;
+        margin-top: 20px;
+        margin-bottom: 20px;
+      }
+
+      .character {
+        text-align: center;
+        transition: background-color 0.3s ease;
+        padding: 10px;
+        border-radius: 10px;
+      }
+
+      .character img {
+        width: 80px;
+        height: 80px;
+      }
+
+      .character.flash {
+        background-color: red;
+      }
+
+      .shotgun {
+        text-align: center;
+        transition: transform 0.3s ease;
+      }
+
+      .shotgun img {
+        width: 60px;
+        height: 20px;
+        margin-bottom: 10px;
+      }
+
+      .health-bar {
+        margin-top: 10px;
+        font-weight: bold;
+      }
+
+      .center-label {
+        font-size: 18px;
+        margin-bottom: 10px;
+      }
+
+      .ammo-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+
+      .ammo-square {
+        width: 20px;
+        height: 20px;
+        border: 2px solid white;
+        margin-right: 5px;
+        background-color: white;
+      }
+
+      .ammo-label {
+        margin-left: 10px;
+        font-weight: bold;
+      }
+
+      .log {
+        white-space: pre-wrap;
+        margin-top: 20px;
+        margin-bottom: 20px;
+        text-align: left;
+      }
+
+      .fade-text {
+        opacity: 0;
+        transition: opacity 0.01s ease-in;
+      }
+
+      button {
+        margin: 5px;
+        padding: 10px 20px;
+        font-size: 16px;
+        cursor: pointer;
+        background-color: #555;
+        color: white;
+        border: none;
+        transition: background-color 0.2s ease;
+      }
+
+      button:hover {
+        background-color: #777;
+      }
+
+      .blankText {
+        color: blue;
+        font-weight: bold;
+      }
+
+      .liveText {
+        color: red;
+        font-weight: bold;
+      }
+
+      #howToPlay,
+      #gameOver {
+        display: none;
+        background-color: #222;
+        padding: 15px;
+        border-radius: 5px;
+        margin-top: 20px;
+      }
+
+      #floatingText {
+        position: absolute;
+        top: 0px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 24px;
+        font-weight: bold;
+        color: white;
+        opacity: 0;
+        pointer-events: none;
+        animation: floatText 1s ease-out forwards;
+      }
+
+      @keyframes floatText {
+        0% {
+          opacity: 1;
+          transform: translate(-50%, 0);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(-50%, -40px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Russian Roulette Game Prototype</h1>
+
+    <div class="top-row">
+      <div class="character" id="playerCharacter">
+        <img src="player.png" alt="Player" />
+        <div class="health-bar">Health: <span id="playerHealth">2</span></div>
+      </div>
+
+      <div class="shotgun" id="shotgunContainer">
+        <img src="shotgun.png" alt="Shotgun" />
+        <div class="center-label">Shotgun</div>
+        <div class="ammo-container" id="ammoBar"></div>
+      </div>
+
+      <div class="character" id="dealerCharacter">
+        <img src="dealer.png" alt="Dealer" />
+        <div class="health-bar">Health: <span id="enemyHealth">2</span></div>
+      </div>
+    </div>
+
+    <div id="floatingText"></div>
+
+    <div class="center-label" id="roundInfo">Round 1 (Your Turn)</div>
+
+    <div id="log" class="log"></div>
+
+    <div id="gameButtons">
+      <button onclick="shootDealer()">Shoot Dealer</button>
+      <button onclick="shootSelf()">Shoot Self</button>
+      <button onclick="toggleHowToPlay()">How to Play</button>
+    </div>
+
+    <div id="howToPlay">
+      <h3>How to Play</h3>
+      <p>
+        You take turns with the dealer shooting from a randomized shotgun. You
+        or the dealer can choose to shoot the opponent or yourself.<br /><br />
+        There are two types of shotgun shells:<br /><br />
+        <strong>Blanks</strong>: These are shells which don't do damage to
+        either participant. If the player shoots themselves with a blank, then
+        the dealer's turn is skipped.<br />
+        <strong>Lives</strong>: These shells do damage.<br /><br />
+        Whoever reaches 0 health first loses. The game goes on infinitlely until
+        the player loses.<br /><br />
+        Good luck!
+      </p>
+    </div>
+
+    <div id="gameOver">
+      <h2>Game Over</h2>
+      <p id="gameOverText"></p>
+      <button onclick="resetGame()">Play Again</button>
+    </div>
+
+    <script>
+      const logDiv = document.getElementById("log");
+      const ammoBar = document.getElementById("ammoBar");
+      const roundInfo = document.getElementById("roundInfo");
+      const howToPlayDiv = document.getElementById("howToPlay");
+      const gameOverDiv = document.getElementById("gameOver");
+      const gameButtons = document.getElementById("gameButtons");
+      const gameOverText = document.getElementById("gameOverText");
+      const shotgunImage = document.querySelector("#shotgunContainer img");
+      const playerCharacter = document.getElementById("playerCharacter");
+      const dealerCharacter = document.getElementById("dealerCharacter");
+
+      let ammo = [];
+      let playerHealth, enemyHealth, roundModifier, round;
+      let playerTurn = true;
+
+      function toggleHowToPlay() {
+        howToPlayDiv.style.display =
+          howToPlayDiv.style.display === "none" ? "block" : "none";
+      }
+
+      function delay(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      async function flashRed(characterDiv) {
+        characterDiv.classList.add("flash");
+        await delay(500);
+        characterDiv.classList.remove("flash");
+      }
+
+      async function shoot(target) {
+        if (ammo.length === 0) {
+          reload();
+          await delay(500);
+        }
+
+        shotgunImage.style.transform =
+          target === "self" ? "scaleX(-1)" : "scaleX(1)";
+
+        const shell = ammo.shift();
+        updateAmmoDisplay();
+        await delay(500);
+
+        if (shell === "LIVE") {
+          showFloatingText("BANG!");
+          if (target === "dealer") {
+            enemyHealth--;
+            await flashRed(dealerCharacter);
+            logMessage("Bang! You hit the dealer with a live round.");
+          } else {
+            playerHealth--;
+            await flashRed(playerCharacter);
+            logMessage("You shot yourself with a live round.");
+          }
+        } else {
+          showFloatingText("*Click*");
+          logMessage("Click... It was a blank.");
+        }
+
+        updateHealth();
+        if (checkGameState()) return;
+
+        // Determine if turn ends or passes
+        if (target === "self" && shell === "BLANK") {
+          logMessage("Blank on self — dealer's turn skipped.");
+          roundInfo.innerText = `Round ${round} (Your Turn)`;
+        } else {
+          playerTurn = !playerTurn;
+          roundInfo.innerText = `Round ${round} (${
+            playerTurn ? "Your" : "Dealer's"
+          } Turn)`;
+          if (!playerTurn) {
+            await delay(1000);
+            dealerTurn();
+          }
+        }
+      }
+
+      async function dealerTurn() {
+        const target = Math.random() < 0.5 ? "player" : "self";
+        logMessage(
+          `Dealer decides to shoot ${
+            target === "player" ? "you" : "himself"
+          }...`
+        );
+        await shoot(target === "player" ? "dealer" : "self");
+      }
+
+      function shootDealer() {
+        if (!playerTurn) return;
+        shoot("dealer");
+      }
+
+      function shootSelf() {
+        if (!playerTurn) return;
+        shoot("self");
+      }
+
+      function reload() {
+        ammo = [];
+        for (let i = 0; i < 4 + roundModifier; i++) {
+          ammo.push(Math.random() < 0.5 ? "BLANK" : "LIVE");
+        }
+        updateAmmoDisplay();
+        logMessage(
+          `Gun reloaded with ${countType("BLANK")} blanks and ${countType(
+            "LIVE"
+          )} live rounds.`
+        );
+      }
+
+      function updateAmmoDisplay() {
+        ammoBar.innerHTML = "";
+        ammo.forEach(() => {
+          const square = document.createElement("div");
+          square.className = "ammo-square";
+          ammoBar.appendChild(square);
+        });
+        const label = document.createElement("span");
+        label.className = "ammo-label";
+        label.innerText = "Ammo";
+        ammoBar.appendChild(label);
+      }
+
+      function updateHealth() {
+        document.getElementById("playerHealth").innerText = playerHealth;
+        document.getElementById("enemyHealth").innerText = enemyHealth;
+      }
+
+      function checkGameState() {
+        if (playerHealth <= 0) {
+          showGameOver("You died...");
+          return true;
+        } else if (enemyHealth <= 0) {
+          doEnemyDeath();
+          return true;
+        }
+        return false;
+      }
+
+      function doEnemyDeath() {
+        logMessage("Enemy is dead, you win!");
+        round++;
+        roundModifier += 2;
+        logMessage(`Round ${round} begins. Difficulty increased.`);
+        logDiv.innerHTML = "";
+        playerHealth = 4;
+        enemyHealth = 4;
+        playerTurn = true;
+        reload();
+        updateHealth();
+        roundInfo.innerText = `Round ${round} (Your Turn)`;
+      }
+
+      function showGameOver(message) {
+        gameOverDiv.style.display = "block";
+        gameButtons.style.display = "none";
+        gameOverText.innerText = message;
+      }
+
+      function resetGame() {
+        playerHealth = 2;
+        enemyHealth = 2;
+        roundModifier = 2;
+        round = 1;
+        playerTurn = true;
+        gameOverDiv.style.display = "none";
+        gameButtons.style.display = "block";
+        logDiv.innerHTML = "";
+        reload();
+        updateHealth();
+        roundInfo.innerText = `Round ${round} (Your Turn)`;
+        shotgunImage.style.transform = "scaleX(1)";
+      }
+
+      function countType(type) {
+        return ammo.filter((s) => s === type).length;
+      }
+
+      function logMessage(text) {
+        const message = document.createElement("div");
+        message.className = "fade-text";
+        message.innerHTML = colorizeText(text);
+        logDiv.appendChild(message);
+        requestAnimationFrame(() => (message.style.opacity = 1));
+        logDiv.scrollTop = logDiv.scrollHeight;
+      }
+
+      function colorizeText(text) {
+        return text
+          .replace(
+            /\blive round(s?)\b/gi,
+            '<span class="liveText">live round$1</span>'
+          )
+          .replace(/\bblank(s?)\b/gi, '<span class="blankText">blank$1</span>')
+          .replace(/\blive\b/gi, '<span class="liveText">live</span>');
+      }
+
+      function showFloatingText(text) {
+        const ft = document.getElementById("floatingText");
+        ft.innerText = text;
+        ft.style.animation = "none";
+        ft.offsetHeight;
+        ft.style.animation = "floatText 1s ease-out forwards";
+      }
+
+      // Start game
+      resetGame();
+    </script>
+  </body>
+</html>
